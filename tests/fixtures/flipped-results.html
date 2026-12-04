@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flipped result cards</title>
+<style>
+  body { font: 16px/1.5 Arial, sans-serif; margin: 24px; width: 700px; }
+  .result { margin: 0 0 28px; }
+  .stack { display: flex; flex-direction: column-reverse; }
+  /* Search-result trick: flip the link block, then flip the title and the site line back, so the
+     site line shows above the title while the title stays first in DOM order. */
+  .flip, .flip .title, .flip .site { transform: scaleY(-1); text-wrap: wrap; }
+  .flip { display: block; }
+  .title { display: inline-block; margin: 0; font-size: 20px; font-weight: 400; color: #1a0dab; }
+  .site { font-size: 14px; color: #4d5156; }
+  a { text-decoration: none; }
+  .snippet { margin: 4px 0 0; color: #474747; }
+</style>
+</head>
+<body>
+<main id="results">
+  <div class="result" id="r1">
+    <div class="stack"><div>
+      <span class="flip"><a href="#one"><h3 class="title" id="t1">Support to the Regional Network of Enforcement Experts</h3><br><div class="site"><span>example.org</span> · <cite>https://example.org › support</cite></div></a></span>
+    </div></div>
+    <p class="snippet" id="s1">The network is made up of representatives from member states involved in enforcement.</p>
+  </div>
+  <div class="result" id="r2">
+    <div class="stack"><div>
+      <span class="flip"><a href="#two"><h3 class="title" id="t2">A Dataset of Experimental Literature for Event Extraction</h3><br><div class="site"><span>example.net</span> · <cite>https://example.net › findings</cite></div></a></span>
+    </div></div>
+    <p class="snippet" id="s2">Therefore, we introduce an event extraction dataset concentrated on the experiment stage.</p>
+  </div>
+</main>
+</body>
+</html>

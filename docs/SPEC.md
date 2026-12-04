@@ -335,6 +335,8 @@ select/option/input/textarea 仍不插入子节点；通过独立属性单元处
 表格单元格（`td`/`th` 及其内部）随内容伸展，不释放其 `nowrap`、不使用 `overflow-wrap:anywhere`（改用 `break-word`），
 `nowrap` 单元格内的译文同样单行；否则单元格最小宽度会降到一个字符，被 `width=100%` 的相邻格挤成竖排（经典论坛分页栏）。
 面包屑（`a[class*=breadcrumb]`、`[class*=breadcrumb] a`、`[aria-label*=breadcrumb] a`）与导航链接同属控件，短译文行内显示，不按标题换行。
+带镜像变换（计算后 `transform` 矩阵 `a<0` 或 `d<0`，如 `scaleY(-1)`、`rotate(180deg)`）且含文字的行内级元素视为容器，其文字自成单元、译文插在该元素内部；
+否则在“父块翻转、标题再翻回”的结果卡（谷歌搜索标题）里，插在标题旁的译文会倒置并显示在标题上方。普通位移类变换不拆分句子。
 
 ### 译文样式
 

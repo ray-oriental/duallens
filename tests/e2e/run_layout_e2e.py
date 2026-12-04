@@ -500,5 +500,40 @@ def forum_table(h):
     assert h.js('() => document.body.outerHTML')==before, 'exact DOM restore'
     return f"pager cells {[round(c['cell']) for c in desktop['cells']]}px, one line each; breadcrumbs {desktop['crumbPresentation']}; phone cells {[round(c['cell']) for c in phone['cells']]}px; exact restore"
 
+@e.case('flipped_results', 'Result titles inside a flipped-and-flipped-back block read upright below the title; exact restore')
+def flipped_results(h):
+    h.open('flipped-results.html')
+    before=h.js('() => document.body.outerHTML')
+    h.js("""async ext=>{
+      const {PageTranslator}=await import(ext+'/content/controller.js');const {DEFAULT_SETTINGS}=await import(ext+'/shared/settings.js');
+      window.flipMode='bilingual';
+      window.flipCtl=new PageTranslator({getSettings:()=>({...DEFAULT_SETTINGS,displayMode:flipMode,sourceLang:'en',translation:{mode:'llm'},provider:{...DEFAULT_SETTINGS.provider,active:'mock'}}),
+        platform:{detectLanguage:async()=>({reliable:true,lang:'en',percentage:100}),translator:()=>({translateBatch(req,cb){
+          cb(req.items.map(it=>({id:it.id,text:'译文：'+it.text})));return{cancel(){}};
+        }})}});flipCtl.start();
+    }""",f'chrome-extension://{h.ext_id}')
+    h.wait_js("() => ['t1','t2'].every(id=>{const a=document.getElementById(id).closest('a');return !!a.querySelector('dl-t[data-dl-state=done]')})")
+    h.wait_quiet()
+    # Net on-screen vertical scale of an element: product of the y-scale of it and every ancestor.
+    probe="""() => ['t1','t2'].map(id=>{
+      const title=document.getElementById(id),t=title.closest('a').querySelector('dl-t[data-dl-state=done]');
+      const sy=el=>{let s=1;for(let x=el;x&&x.nodeType===1;x=x.parentElement){const m=getComputedStyle(x).transform;if(m&&m!=='none')s*=new DOMMatrix(m).d;}return s;};
+      const r=document.createRange();r.setStart(title,0);r.setEndBefore(t.closest('h3>*')||t);const a=r.getBoundingClientRect(),b=t.getBoundingClientRect(),site=title.closest('a').querySelector('.site').getBoundingClientRect();
+      return {id,title:sy(title),translation:sy(t),below:title.contains(t)?b.top>=a.bottom-1:b.top>=title.getBoundingClientRect().bottom-1,aboveSite:b.bottom<=site.top+1||site.bottom<=a.top+1,inTitle:title.contains(t),text:t.textContent};
+    })"""
+    got=h.js(probe)
+    for r in got:
+        assert r['title']>0, f'fixture title reads upright: {r}'
+        assert r['translation']>0, f'translation is not drawn upside down: {r}'
+        assert r['below'], f'translation sits below its title, not above it: {r}'
+    out=e.E2E_ROOT/'v1'/'type'/'layout';out.mkdir(parents=True,exist_ok=True)
+    h.page.screenshot(path=str(out/'flipped-results.png'),full_page=True)
+    h.js("() => {flipMode='translation-only';flipCtl.setDisplayMode('translation-only')}")
+    solo=h.js(probe)
+    assert all(r['translation']>0 for r in solo), f'translation-only stays upright: {solo}'
+    h.js('() => flipCtl.stop()')
+    assert h.js('() => document.body.outerHTML')==before, 'exact DOM restore'
+    return f"titles upright with translation below ({[r['inTitle'] for r in got]} inside title); translation-only upright; exact restore"
+
 if __name__=='__main__':
     raise SystemExit(e.main(['--mock-only','--artifacts-dir',str(e.E2E_ROOT/'layout'/'offline'),*sys.argv[1:]]))

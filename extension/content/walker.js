@@ -47,9 +47,21 @@ function proseLink(el) {
     [...el.parentElement.childNodes].filter(n=>n.nodeType===3).map(n=>n.data).join('').replace(/\P{L}/gu,'').length>12;
 }
 
+// True when a transform mirrors its content (scaleY(-1), scaleX(-1), rotate(180deg) ...). Search
+// result cards flip a block and flip the title back to reorder lines; a translation placed beside
+// such a title instead of inside it is drawn upside down and in the wrong place (#37).
+export function mirrors(transform) {
+  if(!transform || transform==='none') return false;
+  const m=/^matrix\(([^)]*)\)$/.exec(transform);
+  if(m) {const [a,,,d]=m[1].split(',').map(Number);return a<0||d<0;}
+  try {const x=new DOMMatrixReadOnly(transform);return x.a<0||x.d<0;} catch {return false;}
+}
+
 // Inline-level elements that still need to be scanned as containers.
-function needsContainer(el,display) {
+function needsContainer(el,display,cs) {
   if(display==='inline-flex' || display==='inline-grid' || display==='inline-table') return true;
+  // A mirrored inline element is its own coordinate space: its text must be a unit of its own.
+  if(cs && mirrors(cs.transform) && /\S/.test(el.textContent)) return true;
   if(!el.firstElementChild) return false;
   if(edgeIdentifier(el.firstElementChild)||edgeIdentifier(el.lastElementChild)) return true;
   if(pixivNovelDocument(el.ownerDocument) && el.querySelector('span.text-count')) return true;
@@ -83,7 +95,7 @@ export function classify(el,exclude) {
   if(el.matches('.subtext,.comhead,button,label,summary,[role="button"],[role="tab"],[role="menuitem"]') ||
       (tag==='a' &&(!proseLink(el) ||
         denseLinkMenu(el.parentElement)))) return 'container';
-  if(inlineLevel && !needsContainer(el,display)) return 'inline';
+  if(inlineLevel && !needsContainer(el,display,cs)) return 'inline';
   return 'container';
 }
 
