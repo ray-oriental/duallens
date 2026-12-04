@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Page translation: on Google Search result titles (and other layouts that flip a block and flip the title back with `scaleY(-1)` to reorder lines), the translation now reads upright and sits below the title, instead of being drawn upside down above it (#37).
+
 ## [1.3.1] - 2026-11-26
 
 - PDF: "Open this PDF in DualLens" rereads the open PDF inside its own tab, with that tab's sign-in state and the browser cache, so PDFs behind a login, without a .pdf suffix or after a redirect open reliably; the same tab switches to the reader and Back returns to the browser's viewer. InPrivate/incognito sources open a separate reader without reading-session persistence or translation caching and must be reopened after refresh.
