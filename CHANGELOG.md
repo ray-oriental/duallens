@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-04
+
 - Page translation: on Google Search result titles (and other layouts that flip a block and flip the title back with `scaleY(-1)` to reorder lines), the translation now reads upright and sits below the title, instead of being drawn upside down above it (#37).
 
 ## [1.3.1] - 2026-11-26
