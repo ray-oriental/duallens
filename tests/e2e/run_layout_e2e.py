@@ -8,6 +8,82 @@ import sys
 e.CASES.clear()
 
 
+@e.case('mail_panes', 'Wheel scrolling stays independent in a split inbox and message reader')
+def mail_panes(h):
+    h.open('article.html')
+    page = h.page
+    h.js("""() => {
+      document.head.insertAdjacentHTML('beforeend', `<style>
+        body{overflow:hidden;margin:0}#panes{display:flex;height:320px;overflow:hidden}
+        #inbox,#reader{width:410px;overflow:auto;padding:0;margin:0;flex:none}
+        #inbox li{list-style:none} .preview{height:24px;overflow:hidden;white-space:nowrap}
+        .subject{display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        iframe{border:0;display:block;width:100%}
+      </style>`);
+      document.body.innerHTML=`<div id="panes"><ul role="listbox" id="inbox" style="height:320px"></ul>
+        <div id="reader" style="max-height:320px;overflow-y:scroll"><h2>Long letter from the editor</h2>
+        <iframe scrolling="no"></iframe></div></div>`;
+      const inbox=document.querySelector('#inbox');
+      inbox.innerHTML=Array.from({length:36},(_,i)=>`<li role="option"><div class="preview"><div class="subject">Message ${i} with a long preview that normally ends in an ellipsis in this compact list</div><div aria-hidden="true"></div></div></li>`).join('');
+      const f=document.querySelector('iframe'),d=f.contentDocument;
+      d.open(); d.write('<!doctype html><body style="position:absolute;margin:0">'+
+        Array.from({length:9},(_,i)=>'<p>Here is another paragraph from the current message number '+i+'.</p>').join('')); d.close();
+      f.style.height=d.body.scrollHeight+'px';
+      window.englishList=inbox.innerHTML;
+      for(const el of inbox.querySelectorAll('.subject')) el.textContent='这是一封已经使用目标语言的邮件。';
+    }""")
+
+    def wheel(left, delta):
+        pane, other = ('#inbox', '#reader') if left else ('#reader', '#inbox')
+        before = h.js("sel=>document.querySelector(sel).scrollTop", other)
+        page.mouse.move(160 if left else 570, 152)
+        page.mouse.wheel(0, delta)
+        h.wait_js("([sel,down])=>down ? document.querySelector(sel).scrollTop>30 : document.querySelector(sel).scrollTop<2",
+                  arg=[pane,delta>0],timeout=3,what='wheel on '+pane)
+        assert abs(h.js("sel=>document.querySelector(sel).scrollTop", other)-before)<2, 'wheel moved the wrong pane'
+
+    def check_panes():
+        for left in (True,False):
+            wheel(left,144)
+            wheel(left,-240)
+
+    check_panes()
+    h.command('toggle-page')
+    h.wait_units(['#reader h2'])
+    assert h.js("()=>!document.querySelector('#inbox dl-t') && document.querySelector('#inbox').clientHeight===320")
+    wheel(True,144)
+    wheel(True,-240)
+    h.command('toggle-page')
+    h.wait_js("()=>!document.querySelector('dl-t')")
+    h.js("""()=>{document.querySelector('#inbox').innerHTML=englishList;
+      const copy=document.body.cloneNode(true);
+      copy.querySelector('#inbox').style.height='230px';
+      window.resizedDOM=copy.outerHTML;
+    }""")
+    h.command('toggle-page')
+    h.wait_units(['#inbox li:first-child','#reader h2'])
+    h.wait_js("() => !!document.querySelector('iframe').contentDocument.querySelector('dl-t[data-dl-state=done]')")
+    dims = h.js("""()=>['#inbox','#reader'].map(sel=>{const p=document.querySelector(sel);
+      return [p.clientHeight,p.scrollHeight,p.clientWidth,p.scrollWidth,p.style.height,p.style.maxHeight]})""")
+    assert all(0 < v <= 320 and total > v and x <= w+1 for v,total,w,x,*_ in dims), dims
+    assert h.js("""()=>{const t=document.querySelector('#inbox dl-t'),r=t.getBoundingClientRect();
+      return r.height>0 && r.bottom<=t.closest('li').getBoundingClientRect().bottom+1 &&
+        r.right<=document.querySelector('#inbox').getBoundingClientRect().right+1}"""), 'preview translation clipped'
+    check_panes()
+    h.wait_js("""()=>{const f=document.querySelector('iframe'),d=f.contentDocument;
+      return d.querySelector('p:last-child dl-t[data-dl-state=done]') && d.body.scrollHeight<=f.clientHeight+1}""")
+    h.js("()=>{document.querySelector('#inbox').style.height='230px'}")
+    h.command('toggle-translation-only')
+    h.wait_js("()=>!!document.querySelector('#inbox dl-o.dl-hide')")
+    check_panes()
+    assert h.js("()=>document.querySelector('#inbox').clientHeight<=230")
+    h.command('toggle-page')
+    h.wait_js("()=>!document.querySelector('dl-t')")
+    assert h.js("()=>document.body.outerHTML===resizedDOM"), 'restore after resize'
+    check_panes()
+    return 'Independent left/right wheel in original, bilingual, translation-only and restored panes; resize, no horizontal overflow'
+
+
 @e.case('quiet_typography', 'Inherited typography, six styles, dark contrast, staged text and exact restore')
 def quiet_typography(h):
     h.open('article.html')

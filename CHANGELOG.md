@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-30
+
+- Keep the inbox and reading pane independently scrollable during page translation. Long subjects stay within the list width.
+- Let translated messages in same-origin, non-scrolling frames grow to their last paragraph. Refit on content and width changes and release temporary styles when restoring the original or switching messages.
+
 ## [1.3.2] - 2026-12-04
 
 - Page translation: on Google Search result titles (and other layouts that flip a block and flip the title back with `scaleY(-1)` to reorder lines), the translation now reads upright and sits below the title, instead of being drawn upside down above it (#37).
