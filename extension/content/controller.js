@@ -70,7 +70,7 @@ export class PageTranslator {
     };
     document.addEventListener('click',this.retryHandler,true);
     document.addEventListener('keydown',this.retryHandler,true);
-    this.frames=new FrameRoots({css:platform.contentCSS || '',
+    this.frames=new FrameRoots({css:platform.contentCSS || '',write:inj.write,
       added:doc=>{
         this.watch.start(doc);this.lazy.addDocument(doc);
         doc.addEventListener('click',this.retryHandler,true);doc.addEventListener('keydown',this.retryHandler,true);

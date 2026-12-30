@@ -1,3 +1,5 @@
+import { fitMessageFrame } from './adaptive-layout.js';
+
 // Same-origin documents are owned by the nearest controller, never by two controllers.
 export function parentOwnsDocument(win = window) {
   try { return win.parent !== win && !!win.parent.document; } catch { return false; }
@@ -31,8 +33,8 @@ export function frameRect(rect, doc, root = document) {
 
 // One lifecycle for accessible iframe Documents and open ShadowRoots. Discovery is event-driven.
 export class FrameRoots {
-  constructor({doc=document,css='',added,removed,changed}) {
-    Object.assign(this,{doc,css,added,removed,changed});
+  constructor({doc=document,css='',added,removed,changed,write=fn=>fn()}) {
+    Object.assign(this,{doc,css,added,removed,changed,write});
     this.entries=new Map();this.loads=new Set();
     this.refresh=()=>{if(this.running)this.update();};
   }
@@ -44,7 +46,7 @@ export class FrameRoots {
   }
   update() {
     const seen=new Set([this.doc]),frames=new Set();
-    const add=root=>{
+    const add=(root,frame)=>{
       if(seen.has(root))return;
       seen.add(root);
       let entry=this.entries.get(root);
@@ -53,6 +55,8 @@ export class FrameRoots {
         const style=(root.ownerDocument || root).createElement('style');style.textContent=this.css;
         entry={body:root.body,style};this.entries.set(root,entry);
         (root.head || (root.host ? root:root.documentElement)).append(style);
+        if(frame?.getAttribute?.('scrolling')?.toLowerCase()==='no')
+          entry.restoreHeight=fitMessageFrame(frame,root,this.write);
         this.added(root);
       } else if(!entry.style.isConnected)(root.head || root).append(entry.style);
       visit(root);
@@ -65,7 +69,7 @@ export class FrameRoots {
         if(!this.loads.has(el)){el.addEventListener('load',this.refresh);this.loads.add(el);this.resize?.observe(el);}
         if(!frameVisible(el))continue;
         let child;try{child=el.contentDocument;}catch{continue;}
-        if(child?.body && /html/i.test(child.contentType || 'text/html'))add(child);
+        if(child?.body && /html/i.test(child.contentType || 'text/html'))add(child,el);
       }
     };
     visit(this.doc);
@@ -74,7 +78,7 @@ export class FrameRoots {
     this.changed?.();
   }
   remove(root) {
-    const entry=this.entries.get(root);this.entries.delete(root);this.removed(root);entry.style.remove();
+    const entry=this.entries.get(root);this.entries.delete(root);entry.restoreHeight?.();this.removed(root);entry.style.remove();
   }
   stop() {
     this.running=false;this.resize?.disconnect();

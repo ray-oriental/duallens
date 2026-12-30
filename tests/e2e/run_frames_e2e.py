@@ -21,7 +21,7 @@ def wait(frame, predicate):
 
 def translated(frame):
     wait(frame, "!!document.querySelector('dl-t[data-dl-state=done]')")
-    assert frame.locator('dl-t').first.inner_text().startswith('【译】')
+    assert frame.locator('dl-t[data-dl-state=done]').first.inner_text().startswith('【译】')
     assert frame.locator('dl-t dl-t').count() == 0
 
 
@@ -117,6 +117,102 @@ def exercise(page, toggle, mode, extension, idle_check=None, request_count=None)
     return 'blank/srcdoc/dynamic roots, 1s mail rewrite, child mode/navigation/visibility, tiny exclusion, frame scroll laziness, no child UI, exact restore'
 
 
+def mail_height(page, toggle, mode):
+    # A webmail reader scrolls the outer pane. Its about:blank iframe was sized to the
+    # original message once, before any bilingual paragraphs were inserted.
+    page.evaluate("""() => {
+      const pane = document.createElement('div');
+      pane.id='reader'; pane.style.cssText='height:180px;overflow:auto;width:420px';
+      const f = document.createElement('iframe');
+      f.id='letter'; f.scrolling='no';
+      f.setAttribute('style','width:100%;border:3px solid;box-sizing:border-box;min-height:110px !important');
+      pane.append(f); document.body.prepend(pane);
+      const d=f.contentDocument;
+      d.open(); d.write('<!doctype html><body style="position:absolute;margin:0;width:100%;font:16px/24px sans-serif">' +
+        Array.from({length:10},(_,i)=>'<p style="margin:0">Paragraph '+i+' describes the results of our latest field experiment in detail.</p>').join(''));
+      d.close();
+      f.style.height=(d.body.scrollHeight+6)+'px';
+    }""")
+    letter = child(page, '#letter')
+    frame = page.locator('#letter')
+    original = frame.get_attribute('style')
+    height = frame.evaluate('f=>f.clientHeight')
+    toggle()
+    translated(letter)
+    fits = """() => {const f=document.querySelector('#letter'),d=f.contentDocument;
+      const last=d.querySelector('p:last-child dl-t[data-dl-state=done]');
+      return last && last.getBoundingClientRect().bottom<=f.clientHeight+1 && d.body.scrollHeight<=f.clientHeight+1;}"""
+    wait(page, fits)
+    full = frame.evaluate('f=>f.clientHeight')
+    assert full > height
+    mode()
+    wait(page, f"document.querySelector('#letter').clientHeight < {full}")
+    wait(page, fits)
+    mode()
+    wait(letter, "!document.querySelector('dl-o.dl-hide')")
+    wait(page, fits)
+    page.evaluate("document.querySelector('#reader').style.width='250px'")
+    wait(page, fits)
+    narrow = frame.evaluate('f=>[f.clientHeight,f.contentDocument.body.scrollHeight,f.clientWidth]')
+    assert narrow[0] > full, (height, full, narrow)
+    scroll = page.locator('#reader').evaluate("p=>{p.scrollTop=p.scrollHeight;return p.scrollTop}")
+    letter.evaluate("""() => {const p=document.createElement('p');p.id='later';
+      p.textContent='Additional observations arrived later and should also be readable.';
+      document.body.append(p)}""")
+    wait(letter, "!!document.querySelector('#later dl-t[data-dl-state=done]')")
+    wait(page, fits)
+    assert page.locator('#reader').evaluate('p=>p.scrollTop') >= scroll - 1, 'reader jumped up during translation'
+    toggle()
+    wait(letter, "!document.querySelector('dl-t,dl-o')")
+    assert frame.get_attribute('style') == original, 'frame style not restored'
+    toggle()
+    translated(letter)
+    wait(page, fits)
+    frame.evaluate("f=>{f.style.height='720px';f.style.color='green'}")
+    toggle()
+    wait(letter, "!document.querySelector('dl-t')")
+    assert frame.evaluate("""f=>f.style.height==='720px' && f.style.color==='green' &&
+        f.style.minHeight==='110px' && f.style.getPropertyPriority('min-height')==='important'""")
+    # After a vertical scrollbar appears, some readers leave the iframe one gutter
+    # wider than its container. Only empty space can safely be taken back.
+    page.locator('#reader').evaluate("""p=>{
+      p.scrollTop=0; p.style.width='415px';
+      const f=p.querySelector('iframe'),w=p.clientWidth;
+      f.style.width=(w+16)+'px';
+      f.srcdoc='<!doctype html><body style="position:absolute;margin:0;width:'+ (w-12) +'px"><p id="fit">A narrow letter fits without a horizontal scrollbar.</p>';
+    }""")
+    wait(letter, "!!document.querySelector('#fit')")
+    toggle()
+    wait(letter, "!!document.querySelector('#fit dl-t[data-dl-state=done]')")
+    wait(page, "document.querySelector('#reader').scrollWidth<=document.querySelector('#reader').clientWidth+1")
+    page.wait_for_timeout(200)
+    assert frame.evaluate("f=>f.offsetWidth<=f.parentElement.clientWidth && f.contentDocument.body.scrollWidth<=f.clientWidth")
+    letter.evaluate("document.body.style.width=(innerWidth+8)+'px'")
+    wait(page, "document.querySelector('#reader').scrollWidth>document.querySelector('#reader').clientWidth")
+    toggle()
+    wait(letter, "!document.querySelector('dl-t')")
+    assert frame.evaluate("f=>!f.style.maxWidth")
+    # A new letter can reuse the very same frame. Viewport-dependent content must
+    # not create a resize feedback loop, and short replacements need no minimum.
+    page.locator('#reader').evaluate("p=>{p.scrollTop=0}")
+    frame.evaluate("""f=>{f.srcdoc='<!doctype html><body style="height:100vh;margin:10px"><p>A new message with a viewport sized body.</p>'}""")
+    wait(letter, "document.body.style.height==='100vh'")
+    toggle()
+    translated(letter)
+    wait(page, "document.querySelector('#letter').clientHeight > 714")
+    stable = frame.evaluate('f=>f.clientHeight')
+    page.wait_for_timeout(350)
+    assert letter.evaluate("document.body.style.height==='100vh'"), 'altered the child document viewport'
+    current = frame.evaluate('f=>[f.clientHeight,f.clientWidth,f.style.minHeight,f.style.maxWidth]')
+    assert current[0] == stable, ('viewport height feedback loop', stable, current)
+    frame.evaluate("""f=>{f.srcdoc='<!doctype html><p id="short">The next letter easily fits on one line.</p>'}""")
+    wait(letter, "!!document.querySelector('#short dl-t[data-dl-state=done]')")
+    wait(page, "document.querySelector('#letter').style.minHeight==='110px'")
+    toggle()
+    wait(letter, "!document.querySelector('dl-t')")
+    return 'Non-scrolling mail grows through the last paragraph, refits on mode/width changes and restores site styles'
+
+
 def shadow_exercise(page,toggle,mode):
     before=page.evaluate('document.body.outerHTML')
     ready="shadowRoots.every(r=>r.querySelector('p dl-t[data-dl-state=done]')) && document.querySelector('#projected dl-t[data-dl-state=done]')"
@@ -186,6 +282,10 @@ def main():
                     return shadow_exercise(h.page,lambda:h.command('toggle-page'),lambda:h.command('toggle-translation-only'))
                 record('frames-extension',frame_case)
                 record('shadow-extension',shadow_case)
+                def mail_case():
+                    h.open('frames.html')
+                    return mail_height(h.page,lambda:h.command('toggle-page'),lambda:h.command('toggle-translation-only'))
+                record('mail-height-extension',mail_case)
                 def consent_case():
                     h.settings({'translation':{'mode':'llm'},'provider':{'active':'consent','chain':[],
                         'profiles':[{'id':'consent','kind':'openai','baseUrl':'https://fixture.example/v1','model':'test'}]}})
@@ -242,16 +342,18 @@ def main():
             try:
                 context = browser.new_context(viewport=e.VIEWPORT, locale="zh-CN")
                 context.add_init_script(script=STUB); context.add_init_script(path=str(bundle))
-                def userscript_case(path,shadow=False):
+                def userscript_case(path,shadow=False,mail=False):
                     page=context.new_page()
                     try:
                         page.goto(base+'/'+path);wait(page,"__platformFixture.hasCommand('翻译此页 / 显示原文')")
                         toggle=lambda:command(page,'翻译此页 / 显示原文')
                         mode=lambda:command(page,'切换显示方式')
+                        if mail: return mail_height(page,toggle,mode)
                         return shadow_exercise(page,toggle,mode) if shadow else exercise(page,toggle,mode,False)
                     finally: page.close()
                 record('frames-userscript',lambda:userscript_case('frames.html?remote='+remote))
                 record('shadow-userscript',lambda:userscript_case('shadow.html',True))
+                record('mail-height-userscript',lambda:userscript_case('frames.html',mail=True))
             finally: browser.close()
     finally:
         first.shutdown(); second.shutdown(); e.remove_runtime_dir(run)
